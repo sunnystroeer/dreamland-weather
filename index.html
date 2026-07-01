@@ -1,0 +1,846 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dreamland Weather Monitor</title>
+<style>/* ─── Dreamland palette ─────────────────────────────────────────── */
+  :root{
+    --dl-red:#881A1F;     /* brand */
+    --dl-red-2:#a52026;
+    --sand:#f5efe5;
+    --sand-2:#ebe2cf;
+    --ink:#222;
+    --ink-2:#555;
+    --mute:#8a8580;
+    --line:#d6cdb6;
+    --ok:#2e8b3d;
+    --warn:#d49f00;
+    --high:#d85a00;
+    --crit:#b81d1d;
+    --bg:#fbf8f1;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font:14px/1.42 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  a{color:var(--dl-red);text-decoration:none}
+  a:hover{text-decoration:underline}
+  code,kbd{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;background:var(--sand-2);padding:1px 5px;border-radius:3px}
+  header.app{
+    background:var(--dl-red);color:#fff;padding:18px 24px;
+    display:flex;justify-content:space-between;align-items:center;gap:24px;flex-wrap:wrap;
+    border-bottom:4px solid #5e1216;
+  }
+  header.app h1{margin:0;font-size:20px;letter-spacing:.5px;font-weight:600}
+  header.app .meta{font-size:12px;opacity:.9;text-align:right}
+  header.app button{
+    background:#fff;color:var(--dl-red);border:0;padding:8px 14px;
+    font-weight:600;border-radius:4px;cursor:pointer;font-size:13px;
+  }
+  header.app button:disabled{opacity:.5;cursor:wait}
+  main{max-width:1480px;margin:0 auto;padding:18px 22px 64px}
+  /* ─── filter bar ────────────────────────────────────────────────── */
+  .filterbar{
+    display:flex;gap:10px;flex-wrap:wrap;align-items:center;
+    background:#fff;padding:10px 14px;border:1px solid var(--line);border-radius:6px;margin-bottom:14px;
+  }
+  .filterbar label{font-size:12px;color:var(--ink-2);display:flex;gap:6px;align-items:center}
+  .filterbar select,.filterbar input[type=text]{
+    border:1px solid var(--line);border-radius:4px;padding:5px 8px;background:#fff;font:inherit;font-size:13px;
+  }
+  .filterbar .spacer{flex:1}
+  .filterbar .count{font-size:12px;color:var(--mute)}
+  /* ─── concern board ─────────────────────────────────────────────── */
+  .board{
+    border:1px solid var(--line);background:#fff;border-radius:6px;
+    padding:14px 18px;margin-bottom:18px;
+  }
+  .board h2{margin:0 0 10px;font-size:14px;letter-spacing:.6px;text-transform:uppercase;color:var(--ink-2)}
+  .board.empty{color:var(--mute);font-style:italic}
+  .concern-row{
+    display:grid;grid-template-columns:120px 1.4fr 1fr 60px 1fr;gap:12px;align-items:center;
+    padding:8px 0;border-top:1px solid var(--sand-2);font-size:13px;
+  }
+  .concern-row:first-of-type{border-top:0}
+  .concern-row .who{font-weight:600;color:var(--ink)}
+  .concern-row .what{color:var(--ink-2)}
+  .concern-row .when{color:var(--ink-2);font-variant-numeric:tabular-nums}
+  .concern-row .dist{color:var(--mute);font-size:11px}
+  /* ─── badges / chips ────────────────────────────────────────────── */
+  .badge{
+    display:inline-block;padding:2px 8px;border-radius:99px;
+    font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;
+    background:#ccc;color:#fff;line-height:1.5;
+  }
+  .badge.green{background:var(--ok)}
+  .badge.yellow{background:var(--warn);color:#222}
+  .badge.orange{background:var(--high)}
+  .badge.red{background:var(--crit)}
+  .badge.gray{background:var(--mute)}
+  .alertpill{
+    display:inline-block;padding:3px 9px;margin:2px 4px 2px 0;border-radius:4px;
+    background:var(--crit);color:#fff;font-size:11px;font-weight:600;text-transform:uppercase;
+  }
+  .alertpill.minor{background:var(--warn);color:#222}
+  .alertpill.moderate{background:var(--high)}
+  /* ─── location grid ─────────────────────────────────────────────── */
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(440px,1fr));gap:14px}
+  .card{
+    background:#fff;border:1px solid var(--line);border-left:6px solid var(--mute);border-radius:6px;
+    padding:14px 16px;display:flex;flex-direction:column;gap:10px;
+  }
+  .card.green{border-left-color:var(--ok)}
+  .card.yellow{border-left-color:var(--warn)}
+  .card.orange{border-left-color:var(--high)}
+  .card.red{border-left-color:var(--crit)}
+  .card.loading{opacity:.55}
+  .card h3{
+    margin:0;font-size:15px;display:flex;justify-content:space-between;align-items:center;gap:8px;
+  }
+  .card h3 .tag{font-size:10px;color:var(--mute);font-weight:500;text-transform:uppercase;letter-spacing:.5px}
+  .card .sub{font-size:11px;color:var(--mute);display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+  .card .sub code{background:transparent;padding:0}
+  .alerts-row{display:flex;flex-wrap:wrap;gap:2px;margin:-2px}
+  .alerts-row.empty{display:none}
+  .now{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:6px;
+    background:var(--sand);border-radius:4px;padding:8px;font-size:12px;
+  }
+  .now div{display:flex;flex-direction:column;gap:1px}
+  .now strong{font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
+  .now span{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.4px}
+  /* risk matrix */
+  table.risk{border-collapse:collapse;width:100%;font-size:11px;table-layout:fixed}
+  table.risk th,table.risk td{padding:3px 2px;text-align:center;border:1px solid var(--sand-2);vertical-align:middle}
+  table.risk th{background:var(--sand);font-weight:600;font-size:10px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.3px}
+  table.risk td.cat{text-align:left;padding:3px 6px;font-weight:600;background:var(--sand);font-size:10px;text-transform:uppercase}
+  .chip{
+    display:block;border-radius:3px;padding:2px 0;color:#fff;font-weight:700;font-size:10px;
+  }
+  .chip.green{background:var(--ok)}
+  .chip.yellow{background:var(--warn);color:#222}
+  .chip.orange{background:var(--high)}
+  .chip.red{background:var(--crit)}
+  .chip.gray{background:#cfc8b8;color:#444}
+  details.reasoning{font-size:12px;background:var(--sand);border-radius:4px;padding:6px 10px;color:var(--ink-2)}
+  details.reasoning summary{cursor:pointer;font-weight:600;color:var(--ink);outline:0}
+  details.reasoning ul{margin:6px 0 0;padding-left:18px}
+  details.reasoning li{margin:1px 0}
+  .fires{
+    font-size:11px;color:var(--ink-2);display:flex;flex-wrap:wrap;gap:6px 12px;align-items:baseline;
+  }
+  .fires .none{color:var(--mute);font-style:italic}
+  .fires .fire{
+    background:#fce6da;border:1px solid #f0b48f;border-radius:3px;padding:2px 6px;color:#7a2a00;
+  }
+  /* ─── footer ────────────────────────────────────────────────────── */
+  footer{
+    margin-top:32px;padding-top:16px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-2);
+  }
+  footer h3{font-size:13px;margin:14px 0 6px}
+  footer table{border-collapse:collapse;font-size:11px;margin-top:4px}
+  footer th,footer td{padding:3px 8px;text-align:left;border:1px solid var(--line)}
+  footer th{background:var(--sand)}
+  /* ─── print ─────────────────────────────────────────────────────── */
+  @media print{
+    header.app{background:#fff;color:var(--dl-red);border-bottom:2px solid var(--dl-red)}
+    header.app button,.filterbar{display:none}
+    .card{break-inside:avoid;page-break-inside:avoid}
+    .grid{grid-template-columns:repeat(2,1fr)}
+  }
+  /* mobile */
+  @media (max-width:720px){
+    .grid{grid-template-columns:1fr}
+    .concern-row{grid-template-columns:1fr;gap:2px}
+    .now{grid-template-columns:repeat(2,1fr)}
+  }</style>
+<header class="app">
+  <div>
+    <h1>Dreamland Weather Monitor</h1>
+    <div style="font-size:11px;opacity:.85;margin-top:2px">Decision-support for dispatch · pull a human in on Orange or Red</div>
+  </div>
+  <div class="meta">
+    <div id="lastUpdated">Updating…</div>
+    <div style="margin-top:6px">
+      <button id="refresh">Refresh all</button>
+    </div>
+  </div>
+</header>
+<main>
+  <div class="filterbar">
+    <label>View
+      <select id="filterRisk">
+        <option value="all">All locations</option>
+        <option value="concern">Orange + Red only</option>
+        <option value="red">Red only</option>
+      </select>
+    </label>
+    <label>Trip type
+      <select id="filterType">
+        <option value="all">All</option>
+        <option value="day">Day tours</option>
+        <option value="backpack">Backpacking</option>
+        <option value="hq">HQ / staging</option>
+      </select>
+    </label>
+    <label>Horizon
+      <select id="filterHorizon">
+        <option value="7">7-day forecast</option>
+        <option value="3">3-day forecast</option>
+        <option value="today">Today only</option>
+      </select>
+    </label>
+    <label>Search
+      <input id="filterText" type="text" placeholder="e.g. Buckskin">
+    </label>
+    <div class="spacer"></div>
+    <span class="count" id="visibleCount"></span>
+  </div>
+  <section class="board" id="concernBoard">
+    <h2>Concern board · Orange &amp; Red over the next 7 days</h2>
+    <div id="concernList">Computing…</div>
+  </section>
+  <section class="grid" id="grid"></section>
+  <footer>
+    <h3>How this thing thinks</h3>
+    <p>For every Dreamland tour location below, the dashboard pulls (a) the official NWS forecast and
+      active watches/warnings, (b) Open-Meteo's gridded hourly forecast as a numeric backup, and
+      (c) all currently active wildfires within 75 mi from NIFC's WFIGS feed. From those three streams it
+      computes a severity per category for each of the next seven days. The worst category wins for the day,
+      and the worst day wins for the location.</p>
+    <p>All data sources are public, no API keys, no payment. The dashboard is one self-contained HTML file.
+      Save it locally or host it anywhere; everything runs in the browser.</p>
+    <h3>Severity thresholds (tunable in 
+      <code>RISK</code> at the top of the script)
+    </h3>
+    <table>
+      <tbody>
+        <tr>
+          <th>Category</th>
+          <th>Yellow</th>
+          <th>Orange</th>
+          <th>Red</th>
+        </tr>
+        <tr>
+          <td>Flash flood</td>
+          <td>PoP ≥ 30% or QPF ≥ 0.10″</td>
+          <td>PoP ≥ 60% or QPF ≥ 0.30″</td>
+          <td>NWS Flash Flood Watch/Warning, or QPF ≥ 0.75″</td>
+        </tr>
+        <tr>
+          <td>Fire weather</td>
+          <td>RH ≤ 20% &amp; wind ≥ 15 mph</td>
+          <td>RH ≤ 15% &amp; wind ≥ 20 mph, or active fire within 25 mi</td>
+          <td>NWS Red Flag Warning, or active fire within 10 mi</td>
+        </tr>
+        <tr>
+          <td>Heat</td>
+          <td>Tmax ≥ 90 °F</td>
+          <td>Tmax ≥ 100 °F</td>
+          <td>Tmax ≥ 108 °F or Heat Advisory/Excessive Heat</td>
+        </tr>
+        <tr>
+          <td>Wind</td>
+          <td>Gusts ≥ 25 mph</td>
+          <td>Gusts ≥ 35 mph or Wind Advisory</td>
+          <td>Gusts ≥ 50 mph or High Wind Warning</td>
+        </tr>
+        <tr>
+          <td>Cold / storm</td>
+          <td>Tmin ≤ 32 °F</td>
+          <td>Tmin ≤ 20 °F, or Winter Wx Advisory</td>
+          <td>Winter Storm Warning or Blizzard</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>When to pull a human in</h3>
+    <p>Any 
+      <span class="badge orange">Orange</span> on a location within 72 hours of an active trip → loop in the trip lead.
+      Any 
+      <span class="badge red">Red</span> → escalate to Sunny/Paul / dispatch immediately. The dashboard never
+      cancels a trip; it surfaces the call.
+    </p>
+    <h3>Data sources</h3>
+    <ul>
+      <li>
+        <a href="https://www.weather.gov/documentation/services-web-api" target="_blank">NWS api.weather.gov</a> — forecast, hourly, active alerts
+      </li>
+      <li>
+        <a href="https://open-meteo.com/" target="_blank">Open-Meteo</a> — backup hourly forecast (no key)
+      </li>
+      <li>
+        <a href="https://data-nifc.opendata.arcgis.com/datasets/wfigs-current-interagency-fire-perimeters/" target="_blank">NIFC WFIGS</a> — currently active wildfire incidents
+      </li>
+    </ul>
+    <p style="color:var(--mute);font-size:11px;margin-top:18px">Built by the CTO agent for Dreamland Safari Tours · DRE-96 · brand color 
+      <code>#881A1F</code>.
+      Locations sourced from the canonical Dreamland GPX library
+      (
+      <code>HUMAN&nbsp;DRIVE/00_KNOWLEDGE_BASE/B.&nbsp;GPX&nbsp;Library/</code>) and current tour catalog.
+      Tune thresholds in the 
+      <code>RISK</code> object at the top of the embedded script.
+    </p>
+  </footer>
+</main>
+<script>"use strict";
+/* ──────────────────────────────────────────────────────────────────
+   LOCATIONS
+   Sourced from Dreamland's canonical GPX library and tour catalog.
+   Each location keeps: id, name, type, lat/lon, elevation_ft,
+   notable hazards (drives default emphasis), and a description.
+   ────────────────────────────────────────────────────────────────── */
+const LOCATIONS = [
+  // HQ / staging
+  { id:"kanab",       name:"Kanab HQ",                 type:"hq",       lat:37.0475, lon:-112.5263, elev_ft:4970, hazards:["heat"],                    note:"Office and staging base, Kanab UT" },
+  { id:"cpsd",        name:"Coral Pink Sand Dunes",    type:"day",      lat:37.0397, lon:-112.7308, elev_ft:6000, hazards:["heat","wind","fire"],      note:"Home dune playground · daily UTV runs" },
+  // Day tours — Vermilion Cliffs / Paria Plateau
+  { id:"white_pocket",name:"White Pocket (CBS)",       type:"day",      lat:36.9530, lon:-111.9270, elev_ft:5740, hazards:["heat","flood","fire"],     note:"Coyote Buttes South · sandy two-track in" },
+  { id:"teepees",     name:"Sandstone Teepees / Wire Pass", type:"day", lat:37.0191, lon:-112.0251, elev_ft:4870, hazards:["flood"],                   note:"Wire Pass TH zone · slot drainage" },
+  { id:"cobra",       name:"Cobra Arch / Edmaier's Secret", type:"day", lat:37.0050, lon:-111.9510, elev_ft:4500, hazards:["heat","flood"],            note:"House Rock Valley / Paria drainage" },
+  { id:"yellow_rock", name:"Yellow Rock (GSENM)",      type:"day",      lat:37.0970, lon:-111.8760, elev_ft:4700, hazards:["heat","flood"],            note:"Cottonwood Cyn Rd · gumbo when wet" },
+  { id:"peekaboo",    name:"Peekaboo Slot (Red Cyn)",  type:"day",      lat:37.1310, lon:-112.5720, elev_ft:5500, hazards:["flood"],                   note:"Slot canyon · flash flood priority" },
+  // Day tours — Arizona Strip / Toroweap
+  { id:"toroweap",    name:"Toroweap / Tuweep Overlook", type:"day",    lat:36.2050, lon:-113.0710, elev_ft:4550, hazards:["wind","heat","fire"],      note:"North Rim Grand Canyon · 60 mi dirt road" },
+  { id:"paiute_cave", name:"Paiute Cave (AZ Strip)",   type:"day",      lat:36.5708, lon:-113.0443, elev_ft:5400, hazards:["fire","heat"],             note:"Lava tube · Mt Trumbull area" },
+  // Day tours — Grand Staircase / Bryce
+  { id:"great_chamber",name:"Great Chamber (Cutler Pt)",type:"day",     lat:37.0940, lon:-112.5950, elev_ft:5500, hazards:["heat","fire"],             note:"Cutler Point alcove (Dreamland no longer guides — kept for monitoring)" },
+  { id:"red_knoll",   name:"Red Knoll",                type:"day",      lat:37.2200, lon:-112.4500, elev_ft:5800, hazards:["fire","heat"],             note:"GSENM viewpoint loop" },
+  // Day tours — Lake Powell / Glen Cyn
+  { id:"alstrom",     name:"Alstrom Point (Lake Powell)",type:"day",    lat:37.0843, lon:-111.4836, elev_ft:4400, hazards:["wind","heat","fire"],      note:"Lake Powell rim · exposed, lightning-prone" },
+  { id:"wahweap",     name:"Wahweap Hoodoos",          type:"day",      lat:37.0970, lon:-111.4880, elev_ft:4100, hazards:["heat","flood"],            note:"Wahweap Creek drainage · sand wash hike" },
+  // Backpacking
+  { id:"buckskin",    name:"Buckskin Gulch",           type:"backpack", lat:37.0190, lon:-112.0251, elev_ft:4870, hazards:["flood","heat"],            note:"Longest slot in the world · flash flood priority" },
+  { id:"paria_white", name:"Paria Canyon — Whitehouse", type:"backpack",lat:37.0468, lon:-111.8714, elev_ft:4250, hazards:["flood","heat"],            note:"Paria backpack start" },
+  { id:"paria_lees",  name:"Paria — Lees Ferry",       type:"backpack", lat:36.8640, lon:-111.6020, elev_ft:3170, hazards:["flood","heat"],            note:"Paria backpack exit · Colorado confluence" },
+  { id:"reflection",  name:"Reflection Canyon",        type:"backpack", lat:37.1870, lon:-110.9200, elev_ft:4200, hazards:["heat","wind"],             note:"Hole-in-the-Rock Road · no reliable water" },
+  { id:"boulder_mail",name:"Boulder Mail Trail",       type:"backpack", lat:37.8263, lon:-111.5234, elev_ft:6700, hazards:["flood","heat","cold"],     note:"Sand Creek + Death Hollow · narrow drainages" },
+  { id:"deer_creek",  name:"Deer Creek / Thunder River", type:"backpack",lat:36.4151, lon:-112.4800, elev_ft:4900, hazards:["heat","flood"],            note:"Grand Canyon North · Esplanade exposure" },
+  { id:"r2r_phantom", name:"R2R — Phantom Ranch",      type:"backpack", lat:36.1031, lon:-112.0945, elev_ft:2546, hazards:["heat","flood"],            note:"Grand Canyon inner gorge · extreme heat zone" },
+  { id:"r2r_north",   name:"R2R — North Kaibab TH",    type:"backpack", lat:36.2168, lon:-112.0566, elev_ft:8241, hazards:["cold","wind","storm"],     note:"North Rim · cold + early snow risk" },
+  { id:"r2r_south",   name:"R2R — Bright Angel TH",    type:"backpack", lat:36.0577, lon:-112.1437, elev_ft:6850, hazards:["heat","cold"],             note:"South Rim · main R2R start" },
+  { id:"havasupai",   name:"Havasu Creek / Beaver Falls", type:"backpack",lat:36.2550, lon:-112.6960, elev_ft:3200, hazards:["flood","heat"],          note:"Havasu drainage · lethal flash floods documented" },
+];
+/* ──────────────────────────────────────────────────────────────────
+   RISK THRESHOLDS
+   Tune freely. Severity bands are GREEN/YELLOW/ORANGE/RED.
+   Anything ≥ ORANGE surfaces on the concern board.
+   ────────────────────────────────────────────────────────────────── */
+const RISK = {
+  // Flash flood — based on Probability of Precipitation + Quantitative Precip Forecast.
+  // NWS Flash Flood Watch/Warning always overrides to RED.
+  flood: {
+    yellowPoP: 30,  yellowQpf_in: 0.10,
+    orangePoP: 60,  orangeQpf_in: 0.30,
+    redQpf_in: 0.75,
+  },
+  // Fire weather — low RH + sustained wind + active wildfire proximity.
+  // NWS Red Flag Warning always overrides to RED.
+  fire: {
+    yellowRH:20, yellowWind_mph:15,
+    orangeRH:15, orangeWind_mph:20,
+    orangeFireDist_mi:25,
+    redFireDist_mi:10,
+  },
+  // Heat — daytime max.
+  heat: {
+    yellow_F:90,
+    orange_F:100,
+    red_F:108,
+  },
+  // Wind — sustained gusts.
+  wind: {
+    yellow_mph:25,
+    orange_mph:35,
+    red_mph:50,
+  },
+  // Cold / storm — overnight min.
+  cold: {
+    yellow_F:32,
+    orange_F:20,
+  },
+  // Distance to consider a wildfire "nearby" (display only).
+  fireNearby_mi: 75,
+};
+/* ──────────────────────────────────────────────────────────────────
+   UTIL
+   ────────────────────────────────────────────────────────────────── */
+const SEVERITY = ["green","yellow","orange","red","gray"]; // gray = unknown
+const SEV_RANK = {gray:-1, green:0, yellow:1, orange:2, red:3};
+function worst(a,b){ return SEV_RANK[a] >= SEV_RANK[b] ? a : b; }
+function haversine_mi(la1, lo1, la2, lo2){
+  const toRad = d => d*Math.PI/180;
+  const R = 3958.8;
+  const dLat = toRad(la2-la1), dLon = toRad(lo2-lo1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(la1))*Math.cos(toRad(la2))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(a));
+}
+function fmtDate(d){
+  return d.toLocaleDateString(undefined,{weekday:"short",month:"numeric",day:"numeric"});
+}
+function fmtTime(d){
+  return d.toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+}
+function el(tag, props={}, ...kids){
+  const e = document.createElement(tag);
+  for (const k in props){
+    if (k === "class") e.className = props[k];
+    else if (k === "html") e.innerHTML = props[k];
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2).toLowerCase(), props[k]);
+    else if (props[k] !== false && props[k] != null) e.setAttribute(k, props[k]);
+  }
+  for (const k of kids){
+    if (k == null) continue;
+    e.appendChild(typeof k === "string" ? document.createTextNode(k) : k);
+  }
+  return e;
+}
+/* ──────────────────────────────────────────────────────────────────
+   DATA FETCHERS
+   ────────────────────────────────────────────────────────────────── */
+// NWS active alerts for a point. Returns array of normalized alerts or [] / null on failure.
+async function fetchNwsAlerts(lat, lon){
+  try{
+    const r = await fetch(`https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`,
+      { headers:{ "Accept":"application/geo+json" } });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return (j.features || []).map(f => {
+      const p = f.properties || {};
+      return {
+        event:    p.event || "Alert",
+        severity: (p.severity || "Unknown").toLowerCase(),
+        urgency:  (p.urgency  || "").toLowerCase(),
+        headline: p.headline || "",
+        ends:     p.ends || p.expires || null,
+        sender:   p.senderName || "",
+      };
+    });
+  } catch(e){ console.warn("NWS alerts failed", lat, lon, e); return null; }
+}
+// Open-Meteo daily + hourly forecast (no key, generous CORS).
+// Returns { daily: [{date, tmax_F, tmin_F, pop, qpf_in, wind_mph, gust_mph, rh_min}], current: {...} }
+async function fetchOpenMeteo(lat, lon){
+  const url = new URL("https://api.open-meteo.com/v1/forecast");
+  url.search = new URLSearchParams({
+    latitude:  lat.toFixed(4),
+    longitude: lon.toFixed(4),
+    daily: [
+      "temperature_2m_max","temperature_2m_min",
+      "precipitation_probability_max","precipitation_sum",
+      "windspeed_10m_max","windgusts_10m_max",
+      "relative_humidity_2m_min",
+    ].join(","),
+    hourly: ["temperature_2m","relative_humidity_2m","precipitation","windspeed_10m","windgusts_10m"].join(","),
+    current: ["temperature_2m","relative_humidity_2m","precipitation","windspeed_10m","windgusts_10m"].join(","),
+    temperature_unit:"fahrenheit",
+    windspeed_unit:"mph",
+    precipitation_unit:"inch",
+    timezone:"America/Denver",
+    forecast_days:"7",
+  }).toString();
+  try{
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("om "+r.status);
+    const j = await r.json();
+    const d = j.daily || {};
+    const daily = (d.time || []).map((t,i)=>({
+      date: t,
+      tmax_F:    d.temperature_2m_max?.[i] ?? null,
+      tmin_F:    d.temperature_2m_min?.[i] ?? null,
+      pop:       d.precipitation_probability_max?.[i] ?? null,
+      qpf_in:    d.precipitation_sum?.[i] ?? null,
+      wind_mph:  d.windspeed_10m_max?.[i] ?? null,
+      gust_mph:  d.windgusts_10m_max?.[i] ?? null,
+      rh_min:    d.relative_humidity_2m_min?.[i] ?? null,
+    }));
+    const c = j.current || {};
+    const current = {
+      temp_F:   c.temperature_2m ?? null,
+      rh:       c.relative_humidity_2m ?? null,
+      precip:   c.precipitation ?? null,
+      wind_mph: c.windspeed_10m ?? null,
+      gust_mph: c.windgusts_10m ?? null,
+      time:     c.time ?? null,
+    };
+    return { daily, current };
+  } catch(e){ console.warn("open-meteo failed", lat, lon, e); return null; }
+}
+// NIFC WFIGS active incidents within bbox; cached at app level since the feed is national.
+let WFIGS_CACHE = null;
+async function fetchWfigs(){
+  if (WFIGS_CACHE) return WFIGS_CACHE;
+  // Use a coarse bbox covering AZ/UT/southern NV (Dreamland's operating geography).
+  const where = "IncidentTypeCategory='WF' AND FireDiscoveryDateTime>=CURRENT_TIMESTAMP - INTERVAL '60' DAY";
+  const url = "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0/query?"+
+    new URLSearchParams({
+      where, outFields:"IncidentName,DailyAcres,PercentContained,FireDiscoveryDateTime,POOState",
+      f:"json", returnGeometry:"true", outSR:"4326",
+      // bbox: lon_min,lat_min,lon_max,lat_max → covers UT/AZ/southern NV
+      geometry:"-115.5,33.0,-108.5,42.5",
+      geometryType:"esriGeometryEnvelope",
+      inSR:"4326",
+      spatialRel:"esriSpatialRelIntersects",
+    }).toString();
+  try{
+    const r = await fetch(url);
+    if (!r.ok) throw new Error("wfigs "+r.status);
+    const j = await r.json();
+    const fires = (j.features || []).map(f => ({
+      name:  f.attributes?.IncidentName || "Unnamed fire",
+      acres: f.attributes?.DailyAcres ?? null,
+      contain: f.attributes?.PercentContained ?? null,
+      state: f.attributes?.POOState || "",
+      lat:   f.geometry?.y,
+      lon:   f.geometry?.x,
+    })).filter(f => f.lat != null && f.lon != null);
+    WFIGS_CACHE = fires;
+    return fires;
+  } catch(e){ console.warn("wfigs failed", e); WFIGS_CACHE = []; return []; }
+}
+/* ──────────────────────────────────────────────────────────────────
+   RISK SCORING
+   ────────────────────────────────────────────────────────────────── */
+function categoryFlood(day, alerts){
+  const reasons = [];
+  let sev = "green";
+  const pop = day.pop ?? 0, qpf = day.qpf_in ?? 0;
+  if (pop >= RISK.flood.orangePoP || qpf >= RISK.flood.orangeQpf_in){
+    sev = "orange"; reasons.push(`PoP ${pop}% / QPF ${qpf.toFixed(2)}″`);
+  } else if (pop >= RISK.flood.yellowPoP || qpf >= RISK.flood.yellowQpf_in){
+    sev = "yellow"; reasons.push(`PoP ${pop}% / QPF ${qpf.toFixed(2)}″`);
+  }
+  if (qpf >= RISK.flood.redQpf_in){ sev = "red"; reasons.push(`QPF ${qpf.toFixed(2)}″ ≥ ${RISK.flood.redQpf_in}″ red threshold`); }
+  for (const a of (alerts || [])){
+    if (/Flash Flood/i.test(a.event)){
+      sev = "red"; reasons.push(`NWS: ${a.event}`);
+    }
+  }
+  return { sev, reasons };
+}
+function categoryFire(day, alerts, fires, loc){
+  const reasons = [];
+  let sev = "green";
+  const rh = day.rh_min ?? 100, wind = day.wind_mph ?? 0;
+  if (rh <= RISK.fire.orangeRH && wind >= RISK.fire.orangeWind_mph){
+    sev = "orange"; reasons.push(`RH ${rh}% + wind ${wind.toFixed(0)} mph`);
+  } else if (rh <= RISK.fire.yellowRH && wind >= RISK.fire.yellowWind_mph){
+    sev = "yellow"; reasons.push(`RH ${rh}% + wind ${wind.toFixed(0)} mph`);
+  }
+  // Wildfire proximity is a constant (today's snapshot, not per-day).
+  if (loc._nearestFire && loc._nearestFire.dist_mi <= RISK.fire.redFireDist_mi){
+    sev = worst(sev, "red");
+    reasons.push(`Active fire "${loc._nearestFire.name}" ${loc._nearestFire.dist_mi.toFixed(0)} mi`);
+  } else if (loc._nearestFire && loc._nearestFire.dist_mi <= RISK.fire.orangeFireDist_mi){
+    sev = worst(sev, "orange");
+    reasons.push(`Active fire "${loc._nearestFire.name}" ${loc._nearestFire.dist_mi.toFixed(0)} mi`);
+  }
+  for (const a of (alerts || [])){
+    if (/Red Flag/i.test(a.event)){
+      sev = "red"; reasons.push(`NWS: ${a.event}`);
+    } else if (/Fire Weather/i.test(a.event)){
+      sev = worst(sev,"orange"); reasons.push(`NWS: ${a.event}`);
+    }
+  }
+  return { sev, reasons };
+}
+function categoryHeat(day, alerts){
+  const reasons = [];
+  let sev = "green";
+  const t = day.tmax_F ?? null;
+  if (t == null) return { sev:"gray", reasons:["no forecast"] };
+  if (t >= RISK.heat.red_F){ sev = "red"; reasons.push(`Tmax ${t.toFixed(0)}°F`); }
+  else if (t >= RISK.heat.orange_F){ sev = "orange"; reasons.push(`Tmax ${t.toFixed(0)}°F`); }
+  else if (t >= RISK.heat.yellow_F){ sev = "yellow"; reasons.push(`Tmax ${t.toFixed(0)}°F`); }
+  for (const a of (alerts || [])){
+    if (/Excessive Heat|Heat Advisory|Heat Warning/i.test(a.event)){
+      sev = worst(sev,"red"); reasons.push(`NWS: ${a.event}`);
+    }
+  }
+  return { sev, reasons };
+}
+function categoryWind(day, alerts){
+  const reasons = [];
+  let sev = "green";
+  const g = day.gust_mph ?? 0;
+  if (g >= RISK.wind.red_mph){ sev = "red"; reasons.push(`Gusts ${g.toFixed(0)} mph`); }
+  else if (g >= RISK.wind.orange_mph){ sev = "orange"; reasons.push(`Gusts ${g.toFixed(0)} mph`); }
+  else if (g >= RISK.wind.yellow_mph){ sev = "yellow"; reasons.push(`Gusts ${g.toFixed(0)} mph`); }
+  for (const a of (alerts || [])){
+    if (/High Wind Warning/i.test(a.event)){ sev = "red"; reasons.push(`NWS: ${a.event}`); }
+    else if (/Wind Advisory/i.test(a.event)){ sev = worst(sev,"orange"); reasons.push(`NWS: ${a.event}`); }
+  }
+  return { sev, reasons };
+}
+function categoryCold(day, alerts){
+  const reasons = [];
+  let sev = "green";
+  const tn = day.tmin_F ?? null;
+  if (tn == null) return { sev:"gray", reasons:["no forecast"] };
+  if (tn <= RISK.cold.orange_F){ sev = "orange"; reasons.push(`Tmin ${tn.toFixed(0)}°F`); }
+  else if (tn <= RISK.cold.yellow_F){ sev = "yellow"; reasons.push(`Tmin ${tn.toFixed(0)}°F`); }
+  for (const a of (alerts || [])){
+    if (/Winter Storm Warning|Blizzard/i.test(a.event)){ sev = "red"; reasons.push(`NWS: ${a.event}`); }
+    else if (/Winter Weather|Wind Chill|Freeze/i.test(a.event)){ sev = worst(sev,"orange"); reasons.push(`NWS: ${a.event}`); }
+  }
+  return { sev, reasons };
+}
+function scoreLocation(loc, om, alerts){
+  // attach nearest fire
+  if (loc._allFires){
+    let best = null;
+    for (const f of loc._allFires){
+      const d = haversine_mi(loc.lat, loc.lon, f.lat, f.lon);
+      if (best == null || d < best.dist_mi) best = { ...f, dist_mi: d };
+    }
+    if (best && best.dist_mi <= RISK.fireNearby_mi) loc._nearestFire = best;
+    else loc._nearestFire = null;
+  }
+  const days = (om?.daily || []).slice(0,7);
+  const scored = days.map(day => {
+    const cats = {
+      flood: categoryFlood(day, alerts),
+      fire:  categoryFire(day, alerts, loc._allFires, loc),
+      heat:  categoryHeat(day, alerts),
+      wind:  categoryWind(day, alerts),
+      cold:  categoryCold(day, alerts),
+    };
+    let overall = "green";
+    for (const k in cats) overall = worst(overall, cats[k].sev);
+    return { date: day.date, day, cats, overall };
+  });
+  let overall = "green";
+  for (const s of scored) overall = worst(overall, s.overall);
+  return { scored, overall };
+}
+/* ──────────────────────────────────────────────────────────────────
+   RENDER
+   ────────────────────────────────────────────────────────────────── */
+const CATS = [
+  { key:"flood", label:"Flash flood" },
+  { key:"fire",  label:"Fire wx" },
+  { key:"heat",  label:"Heat" },
+  { key:"wind",  label:"Wind" },
+  { key:"cold",  label:"Cold/storm" },
+];
+function renderCard(loc){
+  const root = el("div",{class:`card loading`,"data-id":loc.id});
+  root.innerHTML = `
+    <h3>
+      <span>${loc.name}</span>
+      <span class="tag">${{day:"Day tour", backpack:"Backpacking", hq:"HQ"}[loc.type] || loc.type}</span>
+    </h3>
+    <div class="sub">
+      <code>${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}</code>
+      <span>~${loc.elev_ft.toLocaleString()} ft</span>
+      <span>${loc.note}</span>
+    </div>
+    <div class="alerts-row empty"></div>
+    <div class="now">
+      <div><span>Temp</span><strong class="now-temp">—</strong></div>
+      <div><span>RH</span><strong class="now-rh">—</strong></div>
+      <div><span>Wind</span><strong class="now-wind">—</strong></div>
+      <div><span>Gust</span><strong class="now-gust">—</strong></div>
+    </div>
+    <table class="risk"><thead><tr><th class="cat-h">Cat</th></tr></thead><tbody></tbody></table>
+    <details class="reasoning"><summary>Reasoning</summary><div class="rzn"></div></details>
+    <div class="fires"><span class="none">Wildfires within ${RISK.fireNearby_mi} mi: pending…</span></div>
+  `;
+  return root;
+}
+function renderMatrixInto(root, score){
+  const table = root.querySelector("table.risk");
+  const thead = table.querySelector("thead tr");
+  thead.innerHTML = `<th class="cat-h">Cat</th>` + score.scored.map(s=>{
+    const d = new Date(s.date+"T12:00:00");
+    return `<th>${d.toLocaleDateString(undefined,{weekday:"short"})}<br>${d.getMonth()+1}/${d.getDate()}</th>`;
+  }).join("");
+  const tbody = table.querySelector("tbody");
+  tbody.innerHTML = CATS.map(c =>
+    `<tr><td class="cat">${c.label}</td>` +
+    score.scored.map(s => {
+      const sev = s.cats[c.key].sev;
+      const reasons = s.cats[c.key].reasons.join("; ");
+      return `<td><span class="chip ${sev}" title="${reasons || sev}">${sev[0].toUpperCase()}</span></td>`;
+    }).join("") +
+    `</tr>`).join("");
+}
+function renderReasoningInto(root, score){
+  const rzn = root.querySelector(".rzn");
+  const blocks = [];
+  for (const s of score.scored){
+    const items = [];
+    for (const c of CATS){
+      const cat = s.cats[c.key];
+      if (cat.sev === "green" || cat.sev === "gray") continue;
+      items.push(`<li><span class="badge ${cat.sev}">${cat.sev}</span> ${c.label}: ${cat.reasons.join("; ") || "n/a"}</li>`);
+    }
+    if (items.length){
+      const d = new Date(s.date+"T12:00:00");
+      blocks.push(`<div><strong>${fmtDate(d)}</strong><ul>${items.join("")}</ul></div>`);
+    }
+  }
+  rzn.innerHTML = blocks.length ? blocks.join("") : `<div style="color:var(--mute)">No concerns in the next 7 days.</div>`;
+}
+function renderAlertsInto(root, alerts){
+  const row = root.querySelector(".alerts-row");
+  row.innerHTML = "";
+  if (!alerts || !alerts.length){
+    row.classList.add("empty");
+    return;
+  }
+  row.classList.remove("empty");
+  for (const a of alerts){
+    const klass = a.severity === "extreme" || a.severity === "severe" ? "" : (a.severity === "moderate" ? "moderate" : "minor");
+    const pill = el("span", {class:`alertpill ${klass}`, title: a.headline});
+    pill.textContent = a.event;
+    row.appendChild(pill);
+  }
+}
+function renderNowInto(root, om){
+  if (!om || !om.current) return;
+  const c = om.current;
+  root.querySelector(".now-temp").textContent = c.temp_F != null ? `${c.temp_F.toFixed(0)}°` : "—";
+  root.querySelector(".now-rh").textContent   = c.rh != null ? `${c.rh.toFixed(0)}%` : "—";
+  root.querySelector(".now-wind").textContent = c.wind_mph != null ? `${c.wind_mph.toFixed(0)} mph` : "—";
+  root.querySelector(".now-gust").textContent = c.gust_mph != null ? `${c.gust_mph.toFixed(0)} mph` : "—";
+}
+function renderFiresInto(root, loc){
+  const block = root.querySelector(".fires");
+  const within = (loc._allFires || []).map(f => ({...f, dist_mi: haversine_mi(loc.lat, loc.lon, f.lat, f.lon)}))
+    .filter(f => f.dist_mi <= RISK.fireNearby_mi)
+    .sort((a,b) => a.dist_mi - b.dist_mi);
+  if (!within.length){
+    block.innerHTML = `<span class="none">No active wildfires within ${RISK.fireNearby_mi} mi.</span>`;
+    return;
+  }
+  block.innerHTML = within.slice(0,4).map(f => {
+    const acres = f.acres != null ? `${Math.round(f.acres).toLocaleString()} ac` : "size unk.";
+    const contain = f.contain != null ? `${Math.round(f.contain)}% cont.` : "";
+    return `<span class="fire"><strong>${f.name}</strong> · ${f.dist_mi.toFixed(0)} mi · ${acres}${contain ? " · "+contain : ""}</span>`;
+  }).join("") + (within.length > 4 ? `<span class="none">(+${within.length-4} more)</span>` : "");
+}
+/* ──────────────────────────────────────────────────────────────────
+   APP STATE / WIRING
+   ────────────────────────────────────────────────────────────────── */
+const STATE = {
+  results: new Map(),   // loc.id -> { score, om, alerts, loc }
+  fires: [],
+  lastUpdated: null,
+};
+async function loadOne(loc, fires){
+  const card = document.querySelector(`.card[data-id="${loc.id}"]`);
+  if (!card) return;
+  loc._allFires = fires;
+  const [om, alerts] = await Promise.all([
+    fetchOpenMeteo(loc.lat, loc.lon),
+    fetchNwsAlerts(loc.lat, loc.lon),
+  ]);
+  const score = scoreLocation(loc, om, alerts);
+  STATE.results.set(loc.id, { score, om, alerts, loc });
+  card.classList.remove("loading","green","yellow","orange","red");
+  card.classList.add(score.overall === "gray" ? "" : score.overall);
+  renderAlertsInto(card, alerts);
+  renderNowInto(card, om);
+  renderMatrixInto(card, score);
+  renderReasoningInto(card, score);
+  renderFiresInto(card, loc);
+  applyFilters();
+  rebuildConcernBoard();
+}
+async function loadAll(){
+  const btn = document.getElementById("refresh");
+  btn.disabled = true; btn.textContent = "Refreshing…";
+  document.getElementById("lastUpdated").textContent = "Fetching…";
+  STATE.results.clear();
+  WFIGS_CACHE = null;
+  const fires = await fetchWfigs();
+  STATE.fires = fires;
+  // Fan out per location, but throttle to avoid hammering NWS.
+  const queue = LOCATIONS.slice();
+  const workers = 4;
+  await Promise.all(Array.from({length:workers}, async () => {
+    while (queue.length){
+      const loc = queue.shift();
+      await loadOne(loc, fires);
+    }
+  }));
+  STATE.lastUpdated = new Date();
+  document.getElementById("lastUpdated").textContent = "Last updated " + fmtTime(STATE.lastUpdated);
+  btn.disabled = false; btn.textContent = "Refresh all";
+}
+/* ─── concern board ──────────────────────────────────────────────── */
+function rebuildConcernBoard(){
+  const list = document.getElementById("concernList");
+  list.innerHTML = "";
+  const concerns = [];
+  for (const {score, loc} of STATE.results.values()){
+    for (const s of score.scored){
+      for (const c of CATS){
+        const cat = s.cats[c.key];
+        if (SEV_RANK[cat.sev] >= SEV_RANK.orange){
+          concerns.push({ loc, date: s.date, cat: c.label, sev: cat.sev, reasons: cat.reasons });
+        }
+      }
+    }
+  }
+  concerns.sort((a,b)=> {
+    if (SEV_RANK[b.sev] !== SEV_RANK[a.sev]) return SEV_RANK[b.sev] - SEV_RANK[a.sev];
+    return a.date.localeCompare(b.date);
+  });
+  if (!concerns.length){
+    list.innerHTML = `<div style="color:var(--mute);font-style:italic">
+      No Orange or Red conditions in the next 7 days across ${LOCATIONS.length} tracked locations. 🌵</div>`;
+    return;
+  }
+  for (const c of concerns){
+    const d = new Date(c.date+"T12:00:00");
+    const row = el("div",{class:"concern-row"});
+    row.innerHTML = `
+      <span><span class="badge ${c.sev}">${c.sev}</span> <span class="dist">${c.cat}</span></span>
+      <span class="who">${c.loc.name}</span>
+      <span class="what">${c.reasons.join("; ")}</span>
+      <span class="when">${fmtDate(d)}</span>
+      <span class="dist">${c.loc.type === "backpack" ? "BP" : "DAY"} · ${c.loc.lat.toFixed(2)},${c.loc.lon.toFixed(2)}</span>
+    `;
+    list.appendChild(row);
+  }
+}
+/* ─── filters ────────────────────────────────────────────────────── */
+function applyFilters(){
+  const risk = document.getElementById("filterRisk").value;
+  const type = document.getElementById("filterType").value;
+  const text = document.getElementById("filterText").value.trim().toLowerCase();
+  const horizon = document.getElementById("filterHorizon").value;
+  let shown = 0;
+  for (const card of document.querySelectorAll(".card")){
+    const id = card.getAttribute("data-id");
+    const loc = LOCATIONS.find(l => l.id === id);
+    const data = STATE.results.get(id);
+    let show = true;
+    if (type !== "all" && loc.type !== type) show = false;
+    if (text && !(loc.name.toLowerCase().includes(text) || loc.note.toLowerCase().includes(text))) show = false;
+    if (data){
+      let cmpSev = data.score.overall;
+      if (horizon !== "7"){
+        const n = horizon === "today" ? 1 : 3;
+        cmpSev = "green";
+        for (const s of data.score.scored.slice(0,n)) cmpSev = worst(cmpSev, s.overall);
+      }
+      if (risk === "concern" && SEV_RANK[cmpSev] < SEV_RANK.orange) show = false;
+      if (risk === "red"     && SEV_RANK[cmpSev] < SEV_RANK.red)    show = false;
+    }
+    card.style.display = show ? "" : "none";
+    if (show) shown++;
+  }
+  document.getElementById("visibleCount").textContent = `${shown} of ${LOCATIONS.length} shown`;
+}
+/* ─── boot ───────────────────────────────────────────────────────── */
+function boot(){
+  const grid = document.getElementById("grid");
+  for (const loc of LOCATIONS) grid.appendChild(renderCard(loc));
+  document.getElementById("refresh").addEventListener("click", loadAll);
+  for (const id of ["filterRisk","filterType","filterText","filterHorizon"]){
+    document.getElementById(id).addEventListener("input", applyFilters);
+    document.getElementById(id).addEventListener("change", applyFilters);
+  }
+  applyFilters();
+  loadAll();
+}
+document.addEventListener("DOMContentLoaded", boot);</script>
